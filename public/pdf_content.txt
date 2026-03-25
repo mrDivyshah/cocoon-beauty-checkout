@@ -1,0 +1,509 @@
+DEVELOPER IMPLEMENTATION GUIDE
+Abu Dhabi City-Based Shipping Rates
+Cocoon Beauty — Shopify Plus
+Step-by-step instructions with full code samples
+Prepared by The i.o Agency
+March 2026
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+Prerequisites
+Before starting, make sure you have the following set up on your machine:
+• Node.js v18+ installed (run node -v to check)
+• Shopify CLI v3+ installed (run shopify version to check). Install with: npm install -g
+@shopify/cli
+• A Shopify Partner account with access to a development store running Shopify Plus
+• A Shopify app already created in your Partner dashboard (or we will create one in Step 1)
+• Git installed for version control
+Page 2
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+Step 1: Create the Shopify App
+If you do not already have a Shopify app for Cocoon Beauty customizations, create one. If you
+already have one, skip to Step 2.
+1.1 Scaffold the app
+Open your terminal and run:
+shopify app init
+When prompted, choose the following options:
+Prompt Answer
+Your app name? cocoon-beauty-checkout
+Template? React Router
+Language? TypeScript
+1.2 Navigate into the app
+cd cocoon-beauty-checkout
+1.3 Install dependencies
+npm install
+Page 3
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+Step 2: Configure Shipping Rates in Shopify Admin
+Before writing any code, set up the two shipping rates that our function will filter between.
+2.1 Go to Shipping Settings
+In Shopify Admin, navigate to: Settings → Shipping and delivery → Manage rates
+2.2 Find or create the Abu Dhabi zone
+Locate the shipping zone that covers Abu Dhabi. If it does not exist, create a new zone and add Abu
+Dhabi as a region.
+2.3 Add two shipping rates
+Create these two rates inside the Abu Dhabi zone. The exact names matter because the Delivery
+Customization Function will match on them:
+Rate Name (exact) Price Condition
+Abu Dhabi City 30 AED Flat rate
+Abu Dhabi Remote Areas 40 AED Flat rate
+IMPORTANT: The rate names must be exactly as shown above. The Delivery Customization Function
+uses string matching to identify which rate to hide. If you change these names, update the function
+code in Step 5 accordingly.
+Page 4
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+Step 3: Create the Checkout UI Extension
+This extension renders the area dropdown in the checkout shipping step.
+3.1 Generate the extension
+From the root of your app folder, run:
+shopify app generate extension --template checkout_ui --name abu-dhabi-area-
+selector
+This creates a folder at extensions/abu-dhabi-area-selector/ with the following structure:
+extensions/
+abu-dhabi-area-selector/
+src/
+Checkout.tsx <-- Main extension code (we will edit this)
+shopify.extension.toml <-- Extension configuration
+package.json
+3.2 Configure the extension target
+Open extensions/abu-dhabi-area-selector/shopify.extension.toml and make sure it looks like this:
+api_version = "2024-10"
+[[extensions]]
+name = "Abu Dhabi Area Selector"
+handle = "abu-dhabi-area-selector"
+type = "ui_extension"
+[[extensions.targeting]]
+module = "./src/Checkout.tsx"
+target = "purchase.checkout.block.render"
+[extensions.settings]
+[[extensions.settings.fields]]
+key = "show_dropdown"
+type = "boolean"
+name = "Show Abu Dhabi area dropdown"
+IMPORTANT: The target purchase.checkout.block.render is the most flexible. After deployment, you
+will place this block in the shipping step using the Checkout Editor in Shopify Admin.
+Page 5
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+3.3 Write the extension code
+Replace the contents of extensions/abu-dhabi-area-selector/src/Checkout.tsx with the following
+code:
+import {
+reactExtension,
+useShippingAddress,
+useApplyAttributeChange,
+useBuyerJourneyIntercept,
+Select,
+BlockStack,
+Text,
+Banner,
+} from "@shopify/ui-extensions-react/checkout";
+import { useState, useEffect } from "react";
+// Area options: value is the English name, label is bilingual
+const ABU_DHABI_AREAS = [
+{ value: "", label: "-- Select your area / كتقطنم رتخا --" },
+{ value: "Abu Dhabi City",
+label: "Abu Dhabi City / يبظوبأ ةنيدم" },
+{ value: "The Western Region (Al Dhafra)",
+label: "The Western Region (Al Dhafra) / ةرفظلا – ةيبرغلا ةقطنملا" },
+{ value: "Al Quaa",
+label: "Al Quaa / عوقلا" },
+{ value: "Al Waqn",
+label: "Al Waqn / نقولا" },
+{ value: "Al Dhahira",
+label: "Al Dhahira / ةرهاظلا" },
+{ value: "Bukriya",
+label: "Bukriya / ةيركوب" },
+{ value: "Al Saad",
+label: "Al Saad / دعاسلا" },
+{ value: "Al Khazna",
+label: "Al Khazna / ةنزخلا" },
+{ value: "Al Rimah",
+label: "Al Rimah / حامرلا" },
+{ value: "Al Khatim",
+label: "Al Khatim / متخلا" },
+{ value: "Nahl",
+label: "Nahl / لهان" },
+{ value: "Sweihan",
+label: "Sweihan / ناحيوس" },
+{ value: "Al Shawib",
+label: "Al Shawib / بيوشلا" },
+];
+// Check if address is in Abu Dhabi (handles EN + AR)
+function isAbuDhabi(address: any): boolean {
+if (!address) return false;
+const province = (address.provinceCode || "").toUpperCase();
+const city = (address.city || "").toLowerCase();
+// UAE province code for Abu Dhabi is "AZ"
+// Also check city name in case province code is absent
+return (
+province === "AZ" ||
+city.includes("abu dhabi") ||
+city.includes("يبظوبأ") ||
+Page 6
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+city.includes("يبظ وبأ")
+);
+}
+export default reactExtension(
+"purchase.checkout.block.render",
+() => <AbuDhabiAreaSelector />
+);
+function AbuDhabiAreaSelector() {
+const address = useShippingAddress();
+const applyAttributeChange = useApplyAttributeChange();
+const [selectedArea, setSelectedArea] = useState("");
+const [isAD, setIsAD] = useState(false);
+// Detect Abu Dhabi address
+useEffect(() => {
+const abuDhabi = isAbuDhabi(address);
+setIsAD(abuDhabi);
+// Clear attribute when not Abu Dhabi
+if (!abuDhabi && selectedArea) {
+setSelectedArea("");
+applyAttributeChange({
+type: "updateAttribute",
+key: "_abu_dhabi_area",
+value: "",
+});
+}
+}, [address?.provinceCode, address?.city]);
+// Block checkout if Abu Dhabi but no area selected
+useBuyerJourneyIntercept(({ canBlockProgress }) => {
+if (canBlockProgress && isAD && !selectedArea) {
+return {
+behavior: "block",
+reason: "Area selection required",
+errors: [
+{
+message:
+"Please select your area in Abu Dhabi to see the correct shipping
+rate.",
+},
+],
+};
+}
+return { behavior: "allow" };
+});
+// Handle dropdown change
+async function handleAreaChange(value: string) {
+setSelectedArea(value);
+await applyAttributeChange({
+type: "updateAttribute",
+key: "_abu_dhabi_area",
+value: value,
+});
+}
+// Only render for Abu Dhabi addresses
+if (!isAD) return null;
+Page 7
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+return (
+<BlockStack spacing="base">
+<Banner status="info">
+Please select your area in Abu Dhabi to see the
+correct shipping rate.
+</Banner>
+<Select
+label="Select your area / كتقطنم رتخا"
+options={ABU_DHABI_AREAS}
+value={selectedArea}
+onChange={handleAreaChange}
+/>
+{selectedArea && (
+<Text>
+{selectedArea === "Abu Dhabi City"
+? "Shipping: 30 AED"
+: "Shipping: 40 AED"}
+</Text>
+)}
+</BlockStack>
+);
+}
+Page 8
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+Step 4: Create the Delivery Customization Function
+This Shopify Function runs server-side and hides the inapplicable shipping rate based on the area
+the customer selected.
+4.1 Generate the function
+From the root of your app folder, run:
+shopify app generate extension --template delivery_customization --name abu-dhabi-
+delivery-filter
+When prompted for the language, choose JavaScript. This creates:
+extensions/
+abu-dhabi-delivery-filter/
+src/
+run.js <-- Function logic (we will edit this)
+input.graphql <-- Input query (we will edit this)
+shopify.extension.toml
+package.json
+4.2 Define the input query
+Replace the contents of extensions/abu-dhabi-delivery-filter/input.graphql with:
+query Input {
+cart {
+attribute(key: "_abu_dhabi_area") {
+value
+}
+deliveryGroups {
+deliveryOptions {
+handle
+title
+}
+}
+}
+}
+This query tells Shopify what data to feed into your function. It requests the cart attribute we set from
+the UI extension, plus all available delivery options with their handles and titles.
+4.3 Write the function logic
+Replace the contents of extensions/abu-dhabi-delivery-filter/src/run.js with:
+// @ts-check
+Page 9
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+/**
+* Delivery Customization Function
+* Hides the inapplicable Abu Dhabi shipping rate
+* based on the customer's selected area.
+*
+* Logic:
+* - If area = "Abu Dhabi City" --> hide "Abu Dhabi Remote Areas"
+* - If area = anything else --> hide "Abu Dhabi City"
+* - If no area selected --> show both (fallback)
+*/
+export function run(input) {
+// Get the selected area from cart attributes
+const selectedArea = input?.cart?.attribute?.value || "";
+// If no area selected, don't hide anything
+if (!selectedArea) {
+return { operations: [] };
+}
+const operations = [];
+// Loop through all delivery groups and options
+for (const group of input.cart.deliveryGroups) {
+for (const option of group.deliveryOptions) {
+const title = option.title.toLowerCase();
+if (selectedArea === "Abu Dhabi City") {
+// Customer is in the city -- hide remote rate
+if (title.includes("remote")) {
+operations.push({
+hide: {
+deliveryOptionHandle: option.handle,
+},
+});
+}
+} else {
+// Customer is in a remote area -- hide city rate
+if (
+title.includes("abu dhabi city") &&
+!title.includes("remote")
+) {
+operations.push({
+hide: {
+deliveryOptionHandle: option.handle,
+},
+});
+}
+}
+}
+}
+return { operations };
+}
+IMPORTANT: The function matches rate titles using .includes() with lowercase comparison. If you
+change the shipping rate names in Shopify Admin (Step 2), you must update the matching strings
+Page 10
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+here too. The string "remote" matches "Abu Dhabi Remote Areas" and "abu dhabi city" matches "Abu
+Dhabi City".
+Page 11
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+Step 5: Deploy the App and Extensions
+5.1 Start the development server
+For local testing, run the dev server:
+shopify app dev
+This will start the app and connect it to your development store. You can test the checkout
+extensions in the dev store checkout.
+5.2 Deploy to production
+When you are ready to deploy to the Cocoon Beauty store:
+shopify app deploy
+This pushes both extensions (the UI extension and the Delivery Customization function) to Shopify.
+5.3 Activate the Delivery Customization
+After deploying, you need to activate the delivery customization. You can do this via the Shopify
+Admin GraphQL API (in the Shopify admin GraphiQL app) or in the Admin UI:
+Option A — Admin UI: Go to Settings → Shipping and delivery → Delivery customizations. You
+should see your function listed. Toggle it on.
+Option B — GraphQL: Run this mutation in the Shopify admin GraphiQL app:
+mutation {
+deliveryCustomizationCreate(
+deliveryCustomization: {
+functionId: "YOUR_FUNCTION_ID"
+title: "Abu Dhabi Area-Based Rate Filter"
+enabled: true
+}
+) {
+deliveryCustomization {
+id
+}
+userErrors {
+message
+}
+}
+}
+Replace YOUR_FUNCTION_ID with the actual function ID shown in the deploy output or in your
+Partner dashboard under Extensions.
+Page 12
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+Page 13
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+Step 6: Place the UI Extension in the Checkout Editor
+The UI extension needs to be placed in the correct location within the checkout flow using the
+Checkout Editor.
+6.1 Open the Checkout Editor
+In Shopify Admin, go to: Settings → Checkout → Customize
+6.2 Navigate to the Shipping step
+In the checkout editor, click on the shipping information step in the left sidebar. You should see the
+delivery method section.
+6.3 Add the app block
+Click “Add app block” and select “Abu Dhabi Area Selector” from the list. Drag it so it appears
+above the shipping method options — this ensures the customer picks their area before seeing the
+rate.
+6.4 Save
+Click Save in the checkout editor. The extension is now live.
+Page 14
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+Step 7: Cart Attribute Re-Trigger Workaround
+During your dev store testing (Step 5.1), test whether changing the area dropdown causes the
+shipping rate to update. If it does NOT update, apply this workaround.
+IMPORTANT: Only apply this workaround if the shipping rate does NOT change when you select a
+different area from the dropdown. If it works without this, skip this step.
+7.1 The problem
+Shopify may not re-evaluate delivery options when only a cart attribute changes. It reliably re-
+evaluates when cart lines change. The workaround is to add a hidden line property update alongside
+the attribute change, forcing Shopify to re-fetch delivery options.
+7.2 The fix
+In the Checkout.tsx file, add this import at the top:
+import {
+// ... existing imports ...
+useApplyCartLinesChange,
+useCartLines,
+} from "@shopify/ui-extensions-react/checkout";
+Then update the handleAreaChange function to also touch a cart line:
+function AbuDhabiAreaSelector() {
+// ... existing hooks ...
+const applyCartLinesChange = useApplyCartLinesChange();
+const cartLines = useCartLines();
+async function handleAreaChange(value: string) {
+setSelectedArea(value);
+// 1. Set the cart attribute
+await applyAttributeChange({
+type: "updateAttribute",
+key: "_abu_dhabi_area",
+value: value,
+});
+// 2. Force delivery re-evaluation by touching a line property
+if (cartLines.length > 0) {
+const firstLine = cartLines[0];
+await applyCartLinesChange({
+type: "updateCartLine",
+id: firstLine.id,
+attributes: [
+{ key: "_area_refresh", value: Date.now().toString() }
+],
+});
+}
+Page 15
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+}
+// ... rest of component ...
+}
+This adds a timestamp-based line attribute that changes on every dropdown selection, which forces
+Shopify to re-run the Delivery Customization Function.
+Page 16
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+Step 8: Testing Checklist
+Go through every test case below on the development store before deploying to production. Test on
+both desktop and mobile.
+# Test Case Expected Result Pass?
+1 Select Abu Dhabi as emirate, pick "Abu Dhabi Only 30 AED rate
+City" from dropdown shows
+2 Select Abu Dhabi as emirate, pick "Sweihan" Only 40 AED rate
+from dropdown shows
+3 Select Abu Dhabi as emirate, pick "Al Khazna" Only 40 AED rate
+from dropdown shows
+4 Select Abu Dhabi as emirate, try to proceed Checkout blocked
+without picking an area with error message
+5 Select Dubai as emirate (not Abu Dhabi) No dropdown, normal
+shipping
+6 Switch from Abu Dhabi City to Sweihan mid- Rate changes from
+checkout 30 to 40 AED
+7 Switch from Abu Dhabi to Dubai as emirate Dropdown
+mid-checkout disappears, attribute
+clears
+8 Switch storefront language to Arabic and Dropdown works,
+repeat test 1 correct rate shows
+9 Test on mobile (iPhone Safari + Android Dropdown renders
+Chrome) correctly, rates work
+10 Add enough items to cart for free shipping Free shipping not
+threshold (if applicable) accidentally hidden
+11 Complete a full order with Abu Dhabi City Order shows
+selected. Check order details in admin. _abu_dhabi_area
+attribute = Abu Dhabi
+City
+Page 17
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+Step 9: Production Deployment Checklist
+• All 11 test cases above pass on the dev store
+• Cocoon management has approved the solution and UX flow
+• The Cocoon production store has the two shipping rates configured (Step 2)
+• Run shopify app deploy to push to production
+• Activate the Delivery Customization in production (Step 5.3)
+• Place the UI extension in the production checkout editor (Step 6)
+• Do a live test order on the production store to confirm everything works
+• Monitor the first few real customer orders to verify correct shipping charges
+Appendix: Final File Structure
+After completing all steps, your app should have this structure:
+cocoon-beauty-checkout/
+├── app/ # Remix app (default scaffolded)
+├── extensions/
+│ ├── abu-dhabi-area-selector/ # Checkout UI Extension
+│ │ ├── src/
+│ │ │ └── Checkout.tsx # Area dropdown component
+│ │ ├── shopify.extension.toml
+│ │ └── package.json
+│ └── abu-dhabi-delivery-filter/ # Delivery Customization Function
+│ ├── src/
+│ │ └── run.js # Rate filtering logic
+│ ├── input.graphql # Input query
+│ ├── shopify.extension.toml
+│ └── package.json
+├── shopify.app.toml
+└── package.json
+Questions or Issues?
+If you run into any problems during implementation, document the exact error message and the step
+you were on. Common issues to check first:
+• "Extension not found" — Make sure you ran shopify app deploy and the extension shows
+in your Partner dashboard
+• "Delivery customization not working" — Check that you activated it (Step 5.3) and the
+function ID is correct
+Page 18
+---PAGE---
+Developer Guide — Abu Dhabi Shipping RatesThe i.o Agency
+• "Dropdown not showing" — Verify you placed the block in the checkout editor (Step 6) and
+saved
+• "Rate not changing" — Apply the workaround in Step 7
+• "Province code not matching" — Add console.log(address) in the extension to see what
+Shopify returns for Abu Dhabi, and update the isAbuDhabi() function accordingly
+Page 19
+---PAGE---

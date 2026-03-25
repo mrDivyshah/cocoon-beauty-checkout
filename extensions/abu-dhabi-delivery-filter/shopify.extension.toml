@@ -1,0 +1,16 @@
+api_version = "2026-01"
+
+[[extensions]]
+name = "Abu Dhabi Delivery Filter"
+handle = "abu-dhabi-delivery-filter"
+type = "function"
+uid = "0900e7cc-1abf-0666-274b-3d4bb2f98e6ac89d07af"
+
+[[extensions.targeting]]
+target = "purchase.delivery-customization.run"
+input_query = "input.graphql"
+export = "run"
+
+[extensions.build]
+command = ""
+path = "dist/function.wasm"

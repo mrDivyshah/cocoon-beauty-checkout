@@ -1,0 +1,21 @@
+api_version = "2026-01"
+
+[[extensions]]
+name = "Abu Dhabi Area Selector"
+handle = "abu-dhabi-area-selector"
+type = "ui_extension"
+uid = "f2bdbe1c-eabd-b0d2-fc8a-f596725a50d5b327d9e0"
+
+[[extensions.targeting]]
+module = "./src/Checkout.jsx"
+target = "purchase.checkout.block.render"
+
+[extensions.settings]
+[[extensions.settings.fields]]
+key = "show_dropdown"
+type = "boolean"
+name = "Show Abu Dhabi area dropdown : "
+
+[extensions.capabilities]
+api_access = true
+shipping_address = true

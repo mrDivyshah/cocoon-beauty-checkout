@@ -1,0 +1,13 @@
+query Input {
+  cart {
+    attribute(key: "_abu_dhabi_area") {
+      value
+    }
+    deliveryGroups {
+      deliveryOptions {
+        handle
+        title
+      }
+    }
+  }
+}
